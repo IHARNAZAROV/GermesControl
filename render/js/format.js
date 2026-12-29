@@ -83,7 +83,7 @@ const SOURCE_ASSETS = {
     ilvo: { path: 'accets/ilvo.png', label: 'ILVO CRM' },
     kufar: { path: 'accets/kufar.png', label: 'Kufar' },
     bizlida: { path: 'accets/bizlida.jpeg', label: 'Bizlida' },
-    realt: { path: 'accets/realt.svg', label: 'Realt' }
+    realt: { path: 'accets/realt.png', label: 'Realt' }
 };
 
 export function icon(name, size = 18) {
