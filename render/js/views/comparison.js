@@ -63,7 +63,7 @@ export function renderComparison(container) {
         cards.splice(10, 0, { label: 'Нет на Realt', value: cat.missingRealt || 0, sources: ['realt'] });
     }
     container.appendChild(el('div', { class: 'cat-grid' }, cards.map(({ label, value, sources }) =>
-        el('div', { class: 'card cat-card' }, [
+        el('div', { class: `card cat-card${sources.length > 2 ? ' cat-card--many-sources' : ''}` }, [
             categoryIcon(sources),
             el('div', { class: 'cat-card-content' }, [
                 el('div', { class: 'cat-value' }, String(value)),

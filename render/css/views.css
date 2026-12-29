@@ -413,13 +413,16 @@
 /* ---------- Comparison categories ---------- */
 .cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
 .cat-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 78px; padding: 14px 16px; text-align: left; min-width: 0; }
+.cat-card--many-sources { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 8px; }
+.cat-card--many-sources .cat-card-icon-list { justify-content: flex-start; }
+.cat-card--many-sources .cat-card-icon { width: 34px; height: 34px; }
 .cat-card-icon-list { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 0; }
 .cat-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 6px; border-radius: 11px; background: var(--color-surface-mint); }
 .cat-card-icon .source-logo { width: 100%; height: 100%; }
 .cat-card-icon-neutral { width: 48px; height: 48px; min-height: 0; margin: 0; color: var(--color-primary-dark); background: var(--color-surface-mint); }
 .cat-card-content { min-width: 0; }
 .cat-card .cat-value { font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: -0.5px; }
-.cat-card .cat-label { font-size: 12px; line-height: 1.25; color: var(--color-text-secondary); margin-top: 6px; overflow-wrap: anywhere; }
+.cat-card .cat-label { font-size: 12px; line-height: 1.25; color: var(--color-text-secondary); margin-top: 6px; overflow-wrap: normal; word-break: normal; }
 
 /* ---------- Errors center ---------- */
 .errors-tabs { display: flex; gap: 8px; margin-bottom: 14px; }

@@ -240,7 +240,7 @@ table.data-table--dense td[data-column-key="status"] { width: 180px; }
 table.data-table--dense th[data-column-key="actions"],
 table.data-table--dense td[data-column-key="actions"] { width: 104px; }
 
-table.data-table--objects { table-layout: fixed; }
+table.data-table--objects { width: 100%; min-width: 100%; table-layout: fixed; }
 table.data-table--objects th[data-column-key="objectNumber"],
 table.data-table--objects td[data-column-key="objectNumber"] { width: 6%; }
 table.data-table--objects th[data-column-key="title"],
@@ -266,6 +266,8 @@ table.data-table--objects td[data-column-key="status"] .badge {
     line-height: 1.25;
     text-align: center;
 }
+table.data-table--objects th { padding-left: 7px; padding-right: 7px; }
+table.data-table--objects td { padding-left: 7px; padding-right: 7px; }
 
 /* ---------- Modal ---------- */
 .modal-box {
