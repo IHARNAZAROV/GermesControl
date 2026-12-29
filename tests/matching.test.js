@@ -349,6 +349,74 @@ test('conflicting strong attributes prevent descriptor false positives', () => {
     assert.equal(report.objects.length, 2);
 });
 
+test('conflicting specific addresses block descriptor-only matches', () => {
+    const report = runComparison({
+        site: [record('site', {
+            source: 'site', id: 'site-october', contractNumber: null,
+            address: 'ул. Октябрьская, 9'
+        })],
+        ilvo: [record('ilvo', {
+            source: 'ilvo', id: 'ilvo-soviet', contractNumber: null,
+            address: 'ул. Советская, 9'
+        })],
+        kufar: [],
+        contracts: [],
+        includeContractRegistry: false
+    });
+
+    assert.equal(report.objects.length, 2);
+});
+
+test('equal best candidates remain unconfirmed instead of choosing the first group', () => {
+    const sharedAddress = 'ул. Октябрьская, 9';
+    const report = runComparison({
+        site: [
+            record('site', { source: 'site', id: 'site-one', contractNumber: '1/1', address: sharedAddress }),
+            record('site', { source: 'site', id: 'site-two', contractNumber: '2/1', address: sharedAddress })
+        ],
+        ilvo: [record('ilvo', { source: 'ilvo', id: 'ilvo-unknown', contractNumber: null, address: sharedAddress })],
+        kufar: [],
+        contracts: [],
+        includeContractRegistry: false
+    });
+
+    assert.equal(report.objects.length, 3);
+    assert.equal(report.categories.unconfirmed, 3);
+    assert.equal(report.categories.missingIlvo, 0);
+    assert.equal(report.categories.missingSite, 0);
+    assert.equal(report.categories.missingKufar, 3);
+    assert.equal(report.errors.filter((error) => error.type === ERROR_TYPES.MATCH_UNCONFIRMED).length, 3);
+    assert.equal(report.errors.some((error) => error.type === ERROR_TYPES.CONTRACT_MISMATCH), false);
+});
+
+test('street-only address is not an identity when contract and descriptors are absent', () => {
+    const report = runComparison({
+        site: [record('site', {
+            source: 'site', id: 'site-street-only', contractNumber: null,
+            address: 'ул. Октябрьская', price: null, type: null, rooms: null, totalArea: null
+        })],
+        ilvo: [record('ilvo', {
+            source: 'ilvo', id: 'ilvo-street-only', contractNumber: null,
+            address: 'ул. Октябрьская', price: null, type: null, rooms: null, totalArea: null
+        })],
+        kufar: [],
+        contracts: [],
+        includeContractRegistry: false
+    });
+
+    assert.equal(report.objects.length, 2);
+});
+
+test('matching contracts still group records with conflicting specific addresses', () => {
+    const report = comparison({
+        site: { address: 'ул. Октябрьская, 9' },
+        ilvo: { address: 'ул. Советская, 10' }
+    });
+
+    assert.equal(report.objects.length, 1);
+    assert.equal(report.objects[0].fieldDiffs.some((diff) => diff.field === 'address'), true);
+});
+
 test('a contract missing from one matched source is reported', () => {
     const report = comparison({ ilvo: { contractNumber: null } });
     assert.equal(report.objects.length, 1);

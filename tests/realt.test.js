@@ -69,6 +69,34 @@ test('Realt CSV reads the stable ad ID, contract, address, price, and descriptio
     assert.equal(records[0].status, 'active');
 });
 
+test('Realt rejects conflicting duplicate rows for one stable ad ID', () => {
+    assert.throws(
+        () => parseRealtCsvContent(realtCsv(
+            realtRow(),
+            realtRow({ address: 'г. Лида, ул. Советская, 10', contract: '9/1' })
+        )),
+        /ID 4169963.*различающимися данными/u
+    );
+});
+
+test('Realt records without stable IDs are not collapsed into one listing', () => {
+    const report = runComparison({
+        site: [],
+        ilvo: [],
+        kufar: [],
+        bizlida: [],
+        realt: [
+            baseRecord('realt', { id: null, contractNumber: null, address: 'ул. Киевская, 14' }),
+            baseRecord('realt', { id: null, contractNumber: null, address: 'ул. Советская, 10' })
+        ],
+        contracts: [],
+        includeContractRegistry: false
+    });
+
+    assert.equal(report.stats.realtCount, 2);
+    assert.equal(report.objects.length, 2);
+});
+
 test('Realt records match the other sources by contract and add presence and contract forms', () => {
     const [realt] = parseRealtCsvContent(realtCsv(realtRow()));
     const report = runComparison({
