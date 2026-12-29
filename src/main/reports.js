@@ -18,7 +18,8 @@ const SOURCE_LABELS = {
     site: 'Сайт',
     ilvo: 'ILVO',
     kufar: 'Kufar',
-    bizlida: 'Bizlida'
+    bizlida: 'Bizlida',
+    realt: 'Realt'
 };
 
 const SOURCE_KEYS = Object.keys(SOURCE_LABELS);
@@ -55,7 +56,7 @@ const OBJECT_REPORT_COLUMNS = [
     'Цена, BYN', 'Цена, USD', 'Общая площадь, м²', 'Жилая площадь, м²',
     'Площадь кухни, м²', 'Комнат', 'Этаж', 'Этажность', 'Номер договора',
     'Статус размещения', 'Дата снятия / деактивации', 'Есть на сайте',
-    'Есть в ILVO', 'Есть в Kufar', 'Есть в Bizlida', 'Источники', 'Метод сопоставления',
+    'Есть в ILVO', 'Есть в Kufar', 'Есть в Bizlida', 'Есть на Realt', 'Источники', 'Метод сопоставления',
     'Уверенность сопоставления', 'Статус данных', 'Количество расхождений',
     'Количество ошибок'
 ];
@@ -68,18 +69,18 @@ const REPORT_COLUMNS = {
     contracts: [
         'Номер договора', 'Дата договора', '№ объекта', 'Объект', 'Город',
         'Адрес', 'Тип', 'Тип сделки', 'Цена, BYN', 'Статус размещения',
-        'Форма на сайте', 'Форма в ILVO', 'Форма в Kufar',
+        'Форма на сайте', 'Форма в ILVO', 'Форма в Kufar', 'Форма на Realt',
         'Статус договора', 'Проблема'
     ],
     errors: [
         'ID ошибки', 'Тип', 'Важность', 'Статус', '№ объекта', 'Объект',
         'Город', 'Адрес', 'Номер договора', 'Объект / договор', 'Источник',
         'Дата проверки', 'Описание', 'Значение — Сайт', 'Значение — ILVO',
-        'Значение — Kufar', 'Значение — Bizlida', 'Что проверить'
+        'Значение — Kufar', 'Значение — Bizlida', 'Значение — Realt', 'Что проверить'
     ],
     diffs: [
         '№ объекта', 'Объект', 'Город', 'Адрес', 'Номер договора', 'Поле',
-        'Единица', 'Значение — Сайт', 'Значение — ILVO', 'Значение — Kufar', 'Значение — Bizlida',
+        'Единица', 'Значение — Сайт', 'Значение — ILVO', 'Значение — Kufar', 'Значение — Bizlida', 'Значение — Realt',
         'Эталон для цены', 'Статус проверки'
     ],
     full: OBJECT_REPORT_COLUMNS
@@ -109,6 +110,7 @@ const COLUMN_WIDTHS = {
     'Есть в ILVO': 16,
     'Есть в Kufar': 16,
     'Есть в Bizlida': 16,
+    'Есть на Realt': 16,
     'Источники': 28,
     'Метод сопоставления': 24,
     'Уверенность сопоставления': 22,
@@ -120,6 +122,7 @@ const COLUMN_WIDTHS = {
     'Значение — ILVO': 28,
     'Значение — Kufar': 28,
     'Значение — Bizlida': 28,
+    'Значение — Realt': 28,
     'Что проверить': 55
 };
 
@@ -225,9 +228,15 @@ function objectSourceSummary(object) {
 
 function missingSourceSummary(object) {
     return SOURCE_KEYS
-        .filter((source) => !object?.presence?.[source])
+        .filter((source) => Object.prototype.hasOwnProperty.call(object?.presence || {}, source)
+            && !object.presence[source])
         .map((source) => SOURCE_LABELS[source])
         .join(', ') || '—';
+}
+
+function sourcePresenceLabel(object, source) {
+    if (!Object.prototype.hasOwnProperty.call(object?.presence || {}, source)) return 'Не загружено';
+    return presenceLabel(object.presence[source]);
 }
 
 function statusForObject(object) {
@@ -292,10 +301,11 @@ function objectColumns(object, errorCounts) {
         'Номер договора': valueOrDash(object.contractNumber),
         'Статус размещения': listingStatusLabel(object.listingStatus),
         'Дата снятия / деактивации': formatDate(object.listingStatusDate),
-        'Есть на сайте': presenceLabel(object.presence?.site),
-        'Есть в ILVO': presenceLabel(object.presence?.ilvo),
-        'Есть в Kufar': presenceLabel(object.presence?.kufar),
-        'Есть в Bizlida': presenceLabel(object.presence?.bizlida),
+        'Есть на сайте': sourcePresenceLabel(object, 'site'),
+        'Есть в ILVO': sourcePresenceLabel(object, 'ilvo'),
+        'Есть в Kufar': sourcePresenceLabel(object, 'kufar'),
+        'Есть в Bizlida': sourcePresenceLabel(object, 'bizlida'),
+        'Есть на Realt': sourcePresenceLabel(object, 'realt'),
         Источники: objectSourceSummary(object),
         'Метод сопоставления': matchingLabel(object.matchedBy),
         'Уверенность сопоставления': confidenceLabel(object.matchConfidence),
@@ -350,6 +360,7 @@ function buildRows(reportType, report) {
                     'Форма на сайте': valueOrDash(object?.contractForms?.site),
                     'Форма в ILVO': valueOrDash(object?.contractForms?.ilvo),
                     'Форма в Kufar': valueOrDash(object?.contractForms?.kufar),
+                    'Форма на Realt': valueOrDash(object?.contractForms?.realt),
                     'Статус договора': issue || 'ОК',
                     Проблема: issue || '—'
                 };
@@ -385,6 +396,7 @@ function buildRows(reportType, report) {
                     'Значение — ILVO': valueOrDash(diff?.values?.ilvo),
                     'Значение — Kufar': valueOrDash(diff?.values?.kufar),
                     'Значение — Bizlida': valueOrDash(diff?.values?.bizlida),
+                    'Значение — Realt': valueOrDash(diff?.values?.realt),
                     'Что проверить': errorAction(error)
                 };
             });
@@ -404,6 +416,7 @@ function buildRows(reportType, report) {
                     'Значение — ILVO': valueOrDash(diff.values?.ilvo),
                     'Значение — Kufar': valueOrDash(diff.values?.kufar),
                     'Значение — Bizlida': valueOrDash(diff.values?.bizlida),
+                    'Значение — Realt': valueOrDash(diff.values?.realt),
                     'Эталон для цены': ['price', 'priceUsd'].includes(diff.field) ? 'ILVO' : '—',
                     'Статус проверки': 'Требует проверки'
                 })));
@@ -424,7 +437,8 @@ function reportSpecificSummary(reportType, rows, report) {
             ['Отсутствуют на сайте', rows.filter((row) => String(row['Отсутствует в источниках']).includes('Сайт')).length],
             ['Отсутствуют в ILVO', rows.filter((row) => String(row['Отсутствует в источниках']).includes('ILVO')).length],
             ['Отсутствуют в Kufar', rows.filter((row) => String(row['Отсутствует в источниках']).includes('Kufar')).length],
-            ['Отсутствуют в Bizlida', rows.filter((row) => String(row['Отсутствует в источниках']).includes('Bizlida')).length]
+            ['Отсутствуют в Bizlida', rows.filter((row) => String(row['Отсутствует в источниках']).includes('Bizlida')).length],
+            ['Отсутствуют на Realt', rows.filter((row) => String(row['Отсутствует в источниках']).includes('Realt')).length]
         ];
     }
     if (reportType === 'contracts') {
@@ -612,14 +626,15 @@ function buildChartDefinitions(reportType, report, rows) {
                 ['Сайт', stats.siteCount || 0],
                 ['ILVO', stats.ilvoCount || 0],
                 ['Kufar', stats.kufarCount || 0],
-                ['Bizlida', stats.bizlidaCount || 0]
+                ['Bizlida', stats.bizlidaCount || 0],
+                ['Realt', stats.realtCount || 0]
             ]),
             formulas: [
                 "'Сводка'!$B$19",
-                "'Сводка'!$A$20:$A$23",
-                "'Сводка'!$B$20:$B$23"
+                "'Сводка'!$A$20:$A$24",
+                "'Сводка'!$B$20:$B$24"
             ],
-            colors: ['155945', 'D97706', '6A7FDB', '457BB5']
+            colors: ['155945', 'D97706', '6A7FDB', '457BB5', 'A63D40']
         },
         {
             definition: chartDefinition(

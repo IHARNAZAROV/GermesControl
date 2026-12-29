@@ -8,14 +8,16 @@ const SOURCE_LABELS = {
     site: 'Сайт',
     ilvo: 'ILVO',
     kufar: 'Kufar',
-    bizlida: 'Bizlida'
+    bizlida: 'Bizlida',
+    realt: 'Realt'
 };
 
 const SOURCE_COLORS = {
     site: '#155945',
     ilvo: '#6A7FDB',
     kufar: '#D18A32',
-    bizlida: '#457BB5'
+    bizlida: '#457BB5',
+    realt: '#A63D40'
 };
 
 const STATUS_COLORS = {
@@ -140,7 +142,8 @@ function renderSourceCard(report) {
     const categories = report.categories || {};
     const total = stats.totalUnique || 0;
     const active = stats.activeCount || 0;
-    const sourceItems = ['site', 'ilvo', 'kufar', 'bizlida'].map((key) => ({
+    const sourceKeys = report.sourceKeys || ['site', 'ilvo', 'kufar', 'bizlida'];
+    const sourceItems = sourceKeys.map((key) => ({
         label: SOURCE_LABELS[key],
         value: stats[`${key}Count`] || 0,
         valueLabel: `${stats[`${key}Count`] || 0} · ${percent(stats[`${key}Count`] || 0, total)}%`,
@@ -150,7 +153,10 @@ function renderSourceCard(report) {
         { label: 'Нет на сайте', value: categories.missingSite || 0, color: '#DC2626' },
         { label: 'Нет в ILVO', value: categories.missingIlvo || 0, color: '#6A7FDB' },
         { label: 'Нет в Kufar', value: categories.missingKufar || 0, color: '#D18A32' },
-        { label: 'Нет в Bizlida', value: categories.missingBizlida || 0, color: '#457BB5' }
+        { label: 'Нет в Bizlida', value: categories.missingBizlida || 0, color: '#457BB5' },
+        ...(sourceKeys.includes('realt')
+            ? [{ label: 'Нет на Realt', value: categories.missingRealt || 0, color: '#A63D40' }]
+            : [])
     ];
 
     return analyticsCard(
@@ -162,7 +168,7 @@ function renderSourceCard(report) {
             barList(categoryItems, 'Все активные объекты присутствуют во всех источниках'),
             el('div', { class: 'analytics-insight' }, [
                 el('strong', {}, `${categories.everywhere || 0} из ${active}`),
-                ` активных объектов есть на всех четырёх площадках`
+                ` активных объектов есть на всех загруженных площадках`
             ])
         ])
     );

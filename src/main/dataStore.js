@@ -20,7 +20,7 @@ const REPORT_FILE = path.join(DATA_DIR, 'lastReport.json');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
 const HISTORY_LIMIT = 200;
 const UPLOAD_RETENTION_LIMIT = 5;
-const SOURCE_KEYS = ['site', 'ilvo', 'kufar', 'bizlida'];
+const SOURCE_KEYS = ['site', 'ilvo', 'kufar', 'bizlida', 'realt'];
 let stateCache = null;
 
 const settings = new Store({
@@ -85,7 +85,8 @@ function seedInitialState() {
             site: { data: sample.site, meta: { fileName: 'demo: site.json', importedAt: now, count: sample.site.length, isDemo: true } },
             ilvo: { data: sample.ilvo, meta: { fileName: 'demo: ilvo.xlsx', importedAt: now, count: sample.ilvo.length, isDemo: true } },
             kufar: { data: sample.kufar, meta: { fileName: 'demo: kufar.xml', importedAt: now, count: sample.kufar.length, isDemo: true } },
-            bizlida: { data: [], meta: defaultMeta() }
+            bizlida: { data: [], meta: defaultMeta() },
+            realt: { data: [], meta: defaultMeta() }
         },
         contracts: sample.contracts
     };
@@ -108,6 +109,7 @@ function getState() {
     try {
         const state = fs.readJsonSync(STATE_FILE);
         state.sources.bizlida ||= { data: [], meta: defaultMeta() };
+        state.sources.realt ||= { data: [], meta: defaultMeta() };
         state.sources.bizlida.data = state.sources.bizlida.data.map(refreshBizlidaRecord);
         if (state.sources.kufar) state.sources.kufar.data = state.sources.kufar.data.map(refreshKufarRecord);
         stateCache = state;

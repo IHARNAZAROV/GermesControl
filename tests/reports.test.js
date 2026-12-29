@@ -84,8 +84,9 @@ test('embeds two native colored Excel charts linked to the summary', async () =>
     const sheet = zip.file('xl/worksheets/sheet1.xml').asText();
     const contentTypes = zip.file('[Content_Types].xml').asText();
 
-    assert.match(chartOne, /'Сводка'!\$A\$20:\$A\$23/u);
+    assert.match(chartOne, /'Сводка'!\$A\$20:\$A\$24/u);
     assert.match(chartOne, /<c:v>Bizlida<\/c:v>/u);
+    assert.match(chartOne, /<c:v>Realt<\/c:v>/u);
     assert.match(chartOne, /srgbClr val="155945"/u);
     assert.match(chartTwo, /'Сводка'!\$A\$27:\$A\$32/u);
     assert.match(chartTwo, /Сопоставление не подтверждено/u);

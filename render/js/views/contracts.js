@@ -53,7 +53,7 @@ function contractFormatHint(contract) {
     entries.forEach(({ separator }) => counts.set(separator, (counts.get(separator) || 0) + 1));
     const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
     const different = entries.filter(({ separator }) => separator !== common[0]);
-    const sourceLabels = { site: 'Сайт', ilvo: 'ILVO', kufar: 'Kufar' };
+    const sourceLabels = { site: 'Сайт', ilvo: 'ILVO', kufar: 'Kufar', realt: 'Realt' };
 
     const text = different.length && common[1] > different.length
         ? `${different.map(({ source, separator }) => `${sourceLabels[source]}: «${separator}»`).join(', ')}; остальные: «${common[0]}»`
@@ -100,7 +100,7 @@ export function renderContracts(container) {
     });
 
     const objectsWithoutContract = report.objects.filter((o) => !o.contractNumber && (
-        o.presence.site || o.presence.ilvo || o.presence.kufar
+        o.presence.site || o.presence.ilvo || o.presence.kufar || o.presence.realt
     ));
 
     let activeFilter = 'all';

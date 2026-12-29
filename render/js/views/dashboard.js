@@ -77,29 +77,43 @@ export function renderDashboard(container) {
     }
 
     const deltas = report.deltas || {};
-    const kpis = el('div', { class: 'kpi-grid' }, [
+    const sourceKeys = report.sourceKeys || ['site', 'ilvo', 'kufar', 'bizlida'];
+    const kpiCards = [
         kpiCard({ logo: 'site', value: stats.siteCount, label: 'Объекты на сайте', delta: deltas.site, tone: 'site' }),
         kpiCard({ logo: 'ilvo', value: stats.ilvoCount, label: 'Объекты в ILVO', delta: deltas.ilvo, tone: 'ilvo' }),
         kpiCard({ logo: 'kufar', value: stats.kufarCount, label: 'Объекты в Kufar', delta: deltas.kufar, tone: 'kufar' }),
-        kpiCard({ logo: 'bizlida', value: stats.bizlidaCount || 0, label: 'Объекты в Bizlida', delta: deltas.bizlida, tone: 'bizlida' }),
-        kpiCard({ icon: 'alert', value: stats.problemsCount, label: 'Проблемы', danger: true, delta: deltas.problems })
-    ]);
+        kpiCard({ logo: 'bizlida', value: stats.bizlidaCount || 0, label: 'Объекты в Bizlida', delta: deltas.bizlida, tone: 'bizlida' })
+    ];
+    if (sourceKeys.includes('realt')) {
+        kpiCards.push(kpiCard({
+            logo: 'realt', value: stats.realtCount || 0, label: 'Объекты на Realt',
+            delta: deltas.realt, tone: 'realt'
+        }));
+    }
+    kpiCards.push(kpiCard({ icon: 'alert', value: stats.problemsCount, label: 'Проблемы', danger: true, delta: deltas.problems }));
+    const kpis = el('div', { class: `kpi-grid${sourceKeys.includes('realt') ? ' has-realt' : ''}` }, kpiCards);
     container.appendChild(kpis);
 
     const cat = report.categories;
     const segments = [
-        { label: 'На всех площадках', value: cat.everywhere, color: '#155945' },
+        { label: 'На всех подключённых площадках', value: cat.everywhere, color: '#155945' },
         { label: 'Отсутствуют на сайте', value: cat.missingSite, color: '#D97706' },
         { label: 'Отсутствуют в Kufar', value: cat.missingKufar, color: '#DC2626' },
         { label: 'Отсутствуют в Bizlida', value: cat.missingBizlida || 0, color: '#457BB5' },
-        { label: 'Отсутствуют в ILVO', value: cat.missingIlvo, color: '#6B7280' }
+        { label: 'Отсутствуют в ILVO', value: cat.missingIlvo, color: '#6B7280' },
+        ...(sourceKeys.includes('realt')
+            ? [{ label: 'Отсутствуют на Realt', value: cat.missingRealt || 0, color: '#A63D40' }]
+            : [])
     ];
     const total = segments.reduce((s, x) => s + x.value, 0) || 1;
     const sources = [
         { key: 'ilvo', label: 'ILVO CRM', count: stats.ilvoCount },
         { key: 'site', label: 'Сайт ГермесГарант', count: stats.siteCount },
         { key: 'kufar', label: 'Kufar', count: stats.kufarCount },
-        { key: 'bizlida', label: 'Bizlida', count: stats.bizlidaCount || 0 }
+        { key: 'bizlida', label: 'Bizlida', count: stats.bizlidaCount || 0 },
+        ...(sourceKeys.includes('realt')
+            ? [{ key: 'realt', label: 'Realt', count: stats.realtCount || 0 }]
+            : [])
     ];
 
     const donutCard = el('div', { class: 'card card-pad' }, [

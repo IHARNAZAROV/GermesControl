@@ -70,6 +70,8 @@
 /* ---------- KPI cards ---------- */
 .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .kpi-card.is-bizlida { border-top: 3px solid #457BB5; }
+.kpi-card.is-realt { border-top: 3px solid #A63D40; }
+.kpi-grid.has-realt { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .kpi-card {
     background: var(--color-white);
     border: 1px solid var(--color-border);
@@ -242,7 +244,7 @@ table.data-table--objects { table-layout: fixed; }
 table.data-table--objects th[data-column-key="objectNumber"],
 table.data-table--objects td[data-column-key="objectNumber"] { width: 6%; }
 table.data-table--objects th[data-column-key="title"],
-table.data-table--objects td[data-column-key="title"] { width: 25%; }
+table.data-table--objects td[data-column-key="title"] { width: 21%; }
 table.data-table--objects th[data-column-key="price"],
 table.data-table--objects td[data-column-key="price"] { width: 12%; }
 table.data-table--objects th[data-column-key="contractNumber"],
@@ -254,9 +256,11 @@ table.data-table--objects td[data-column-key="ilvo"],
 table.data-table--objects th[data-column-key="kufar"],
 table.data-table--objects td[data-column-key="kufar"],
 table.data-table--objects th[data-column-key="bizlida"],
-table.data-table--objects td[data-column-key="bizlida"] { width: 6%; }
+table.data-table--objects td[data-column-key="bizlida"],
+table.data-table--objects th[data-column-key="realt"],
+table.data-table--objects td[data-column-key="realt"] { width: 6%; }
 table.data-table--objects th[data-column-key="status"],
-table.data-table--objects td[data-column-key="status"] { width: 21%; }
+table.data-table--objects td[data-column-key="status"] { width: 19%; }
 table.data-table--objects td[data-column-key="status"] .badge {
     white-space: normal;
     line-height: 1.25;

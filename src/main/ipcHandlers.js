@@ -9,6 +9,7 @@ const {
     parseSiteJsonContent,
     parseIlvoXlsx,
     parseBizlidaXlsx,
+    parseRealtCsv,
     parseKufarXml
 } = require('./parsers');
 const { runComparison } = require('./compare');
@@ -21,7 +22,8 @@ const FILE_FILTERS = {
     site: [{ name: 'JSON', extensions: ['json'] }],
     ilvo: [{ name: 'Excel', extensions: ['xlsx', 'xls'] }],
     kufar: [{ name: 'XML', extensions: ['xml'] }],
-    bizlida: [{ name: 'Excel', extensions: ['xlsx'] }]
+    bizlida: [{ name: 'Excel', extensions: ['xlsx'] }],
+    realt: [{ name: 'CSV', extensions: ['csv'] }]
 };
 
 const REPORT_FORMAT = 'xlsx';
@@ -48,6 +50,7 @@ async function importFromPath(sourceKey, filePath) {
     if (sourceKey === 'site') records = await parseSiteJson(filePath);
     else if (sourceKey === 'ilvo') records = await parseIlvoXlsx(filePath);
     else if (sourceKey === 'bizlida') records = await parseBizlidaXlsx(filePath);
+    else if (sourceKey === 'realt') records = await parseRealtCsv(filePath);
     else if (sourceKey === 'kufar') records = await parseKufarXml(filePath, false);
     else throw new Error('Неизвестный источник: ' + sourceKey);
 
@@ -60,14 +63,18 @@ function runCurrentCheck() {
     const state = store.getState();
     const allSourcesAreDemo = ['site', 'ilvo', 'kufar']
         .every((key) => state.sources[key]?.meta?.isDemo === true);
-    const report = runComparison({
+    const comparisonInput = {
         site: state.sources.site?.data || [],
         ilvo: state.sources.ilvo?.data || [],
         kufar: state.sources.kufar?.data || [],
         bizlida: state.sources.bizlida?.data || [],
         contracts: state.contracts || [],
         includeContractRegistry: allSourcesAreDemo
-    }, store.getLastReport());
+    };
+    if (state.sources.realt?.meta?.importedAt) {
+        comparisonInput.realt = state.sources.realt.data || [];
+    }
+    const report = runComparison(comparisonInput, store.getLastReport());
     store.saveLastReport(report);
     store.appendHistory({ checkedAt: report.checkedAt, stats: report.stats, categories: report.categories });
     return report;

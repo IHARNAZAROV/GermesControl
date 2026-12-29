@@ -82,7 +82,8 @@ const SOURCE_ASSETS = {
     site: { path: 'accets/germes.webp', label: 'Сайт ГермесГарант' },
     ilvo: { path: 'accets/ilvo.png', label: 'ILVO CRM' },
     kufar: { path: 'accets/kufar.png', label: 'Kufar' },
-    bizlida: { path: 'accets/bizlida.jpeg', label: 'Bizlida' }
+    bizlida: { path: 'accets/bizlida.jpeg', label: 'Bizlida' },
+    realt: { path: 'accets/realt.svg', label: 'Realt' }
 };
 
 export function icon(name, size = 18) {

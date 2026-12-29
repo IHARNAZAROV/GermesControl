@@ -673,12 +673,156 @@ async function parseBizlidaXlsx(filePath) {
     return records;
 }
 
+function detectCsvDelimiter(text) {
+    const firstLine = String(text).split(/\r\n|\n|\r/u).find((line) => line.trim()) || '';
+    let inQuotes = false;
+    const counts = { ',': 0, ';': 0, '\t': 0 };
+    for (let index = 0; index < firstLine.length; index += 1) {
+        const char = firstLine[index];
+        if (char === '"') {
+            if (inQuotes && firstLine[index + 1] === '"') index += 1;
+            else inQuotes = !inQuotes;
+        } else if (!inQuotes && Object.prototype.hasOwnProperty.call(counts, char)) {
+            counts[char] += 1;
+        }
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+function parseCsvRows(content) {
+    const text = String(content || '').replace(/^\uFEFF/u, '');
+    const delimiter = detectCsvDelimiter(text);
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+
+    for (let index = 0; index < text.length; index += 1) {
+        const char = text[index];
+        if (char === '"') {
+            if (inQuotes && text[index + 1] === '"') {
+                cell += '"';
+                index += 1;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (!inQuotes && char === delimiter) {
+            row.push(cell);
+            cell = '';
+        } else if (!inQuotes && (char === '\n' || char === '\r')) {
+            row.push(cell);
+            if (row.some((value) => value.trim())) rows.push(row);
+            row = [];
+            cell = '';
+            if (char === '\r' && text[index + 1] === '\n') index += 1;
+        } else {
+            cell += char;
+        }
+    }
+
+    if (inQuotes) throw new Error('Realt: в CSV не закрыта кавычка.');
+    if (cell || row.length) {
+        row.push(cell);
+        if (row.some((value) => value.trim())) rows.push(row);
+    }
+    return rows;
+}
+
+function normalizeRealtType(value) {
+    const type = String(value || '').trim();
+    if (/^(?:дом|коттедж|дача|полдома)/iu.test(type)) return 'Дом';
+    if (/^квартир/iu.test(type)) return 'Квартира';
+    if (/^(?:магазин|производств|коммерч)/iu.test(type)) return 'Коммерческая недвижимость';
+    if (/^(?:участ|земельн)/iu.test(type)) return 'Земельный участок';
+    return type || null;
+}
+
+function realtDescriptionFields(value) {
+    const description = String(value || '').replace(/\u00a0/g, ' ').trim();
+    const typeLabel = description.split('•')[0]?.trim();
+    const rooms = description.match(/(\d+)\s*(?:-|\s)?комн/iu);
+    const floorAndFloors = description.match(/(\d+)\s*\/\s*(\d+)\s*этаж/iu);
+    const levels = description.match(/(\d+)\s*уров(?:ень|ня|ней)?/iu);
+    const area = description.match(/([\d]+(?:[.,]\d+)?)\s*м(?:²|2)/iu);
+    return {
+        type: normalizeRealtType(typeLabel),
+        rooms: rooms ? rooms[1] : null,
+        floor: floorAndFloors ? floorAndFloors[1] : null,
+        floors: floorAndFloors ? floorAndFloors[2] : (levels ? levels[1] : null),
+        totalArea: area ? area[1] : null
+    };
+}
+
+/**
+ * Realt CSV export has repeated CSS class names instead of usable headers.
+ * Its stable export order is: listing URL at 0, unique ad ID at 6,
+ * contract number at 7, address at 10, details at 11, and BYN price at 12.
+ */
+function parseRealtCsvContent(content) {
+    const rows = parseCsvRows(content);
+    const records = [];
+    const seenIds = new Set();
+
+    rows.forEach((row, rowIndex) => {
+        const listingUrl = cleanString(row[0]);
+        const urlId = listingUrl?.match(/\/object\/(\d+)\/?(?:[?#].*)?$/iu)?.[1];
+        if (!urlId) return;
+        if (row.length < 13) {
+            throw new Error(`Realt: в строке ${rowIndex + 1} не хватает столбцов объявления.`);
+        }
+
+        const id = cleanString(row[6]) || urlId;
+        if (!/^\d+$/u.test(id)) {
+            throw new Error(`Realt: не удалось определить ID объявления в строке ${rowIndex + 1}.`);
+        }
+        if (seenIds.has(id)) return;
+        seenIds.add(id);
+
+        const address = cleanString(row[10])?.replace(/\u00a0/g, ' ') || null;
+        const description = cleanString(row[11])?.replace(/\u00a0/g, ' ') || null;
+        const details = realtDescriptionFields(description);
+        const path = listingUrl.toLowerCase();
+        const dealType = /\/rent-/u.test(path) ? 'Аренда'
+            : /\/sale-/u.test(path) ? 'Продажа' : null;
+        const city = address?.split(',')[0]?.trim() || null;
+        const record = finalizeRecord({
+            id,
+            title: [details.type, address].filter(Boolean).join(' — ') || listingUrl,
+            type: details.type,
+            dealType,
+            city,
+            address,
+            price: row[12],
+            rooms: details.rooms,
+            totalArea: details.totalArea,
+            floor: details.floor,
+            floors: details.floors,
+            description,
+            contractNumber: cleanString(row[7]),
+            status: 'active'
+        }, 'realt', `realt-${records.length + 1}`);
+        record.listingUrl = listingUrl;
+        records.push(record);
+    });
+
+    if (!records.length) {
+        throw new Error('Realt: в файле не найдено объявлений в ожидаемом формате CSV.');
+    }
+    return records;
+}
+
+async function parseRealtCsv(filePath) {
+    return parseRealtCsvContent(await fs.readFile(filePath, 'utf8'));
+}
+
 module.exports = {
     parseBizlidaListing,
     parseSiteJson,
     parseSiteJsonContent,
     parseIlvoXlsx,
     parseBizlidaXlsx,
+    parseRealtCsv,
+    parseRealtCsvContent,
     refreshBizlidaRecord,
     refreshKufarRecord,
     parseKufarXml,

@@ -15,7 +15,7 @@ const {
 } = require('./schema');
 
 const COMPARABLE_FIELDS = OBJECT_FIELDS.filter((f) => f.compare && f.key !== 'contractNumber');
-const REPORT_MATCHING_VERSION = 16;
+const REPORT_MATCHING_VERSION = 17;
 
 function tokenSet(s) {
     return new Set(String(s || '').split(/\s+/).filter(Boolean));
@@ -130,8 +130,8 @@ function fieldsDiffer(a, b, field) {
     return String(a).trim().toLowerCase() !== String(b).trim().toLowerCase();
 }
 
-const SRC_ORDER = ['site', 'ilvo', 'kufar', 'bizlida'];
-const SOURCE_LABELS = { site: 'Сайт', ilvo: 'ILVO', kufar: 'Kufar', bizlida: 'Bizlida' };
+const SRC_ORDER = ['site', 'ilvo', 'kufar', 'bizlida', 'realt'];
+const SOURCE_LABELS = { site: 'Сайт', ilvo: 'ILVO', kufar: 'Kufar', bizlida: 'Bizlida', realt: 'Realt' };
 
 function recordContractKey(record) {
     return extractContractKey(record && (
@@ -152,7 +152,7 @@ function recordContractNumber(record) {
 function contractSourceLabel(records) {
     return Object.entries(records)
         .filter(([, value]) => hasRecordValue(value))
-        .map(([source]) => source === 'site' ? 'Сайт' : source === 'ilvo' ? 'ILVO' : 'Kufar')
+        .map(([source]) => SOURCE_LABELS[source] || source)
         .join(' / ');
 }
 
@@ -160,7 +160,7 @@ function contractFormsDescription(records) {
     return Object.entries(records)
         .filter(([, value]) => hasRecordValue(value))
         .map(([source, value]) => {
-            const label = source === 'site' ? 'Сайт' : source === 'ilvo' ? 'ILVO' : 'Kufar';
+            const label = SOURCE_LABELS[source] || source;
             return `${label}: ${value}`;
         })
         .join('; ');
@@ -236,7 +236,7 @@ function collapseSourceDuplicates(records) {
         // с улицей без номера не объединяем: на одной улице могут быть
         // разные объекты.
         const addressHasNumber = addressKey && /\d/.test(addressKey);
-        const identity = record.source === 'bizlida' ? `listing:${record.id}` : contractKey
+        const identity = ['bizlida', 'realt'].includes(record.source) ? `listing:${record.id}` : contractKey
             ? `contract:${contractKey}`
             : (addressHasNumber ? `address:${addressKey}` : null);
         const existingIndex = identity ? byIdentity.get(identity) : undefined;
@@ -492,6 +492,10 @@ function buildMatchGroups(bySource) {
             let contractMatch = !!(recContractKey && existingContractKey && recContractKey === existingContractKey);
             let addressMatch = addressMatches(rec, existing);
             const priceMatch = pricesMatch(rec, existing);
+            const realtPair = rec.source === 'realt' || existing.source === 'realt';
+            if (realtPair && !contractMatch
+                && hasSpecificHouseAddress(rec) && hasSpecificHouseAddress(existing)
+                && !addressMatch) continue;
             if (isBizlida && contractMatch) {
                 // Для Bizlida договор служит запасным ключом, когда хотя бы
                 // у одной стороны нет точного адреса с номером дома.
@@ -608,13 +612,16 @@ const MISMATCH_TYPE_BY_FIELD = {
  * реестр договоров, возвращает единый отчёт: presence-матрицу,
  * расхождения полей, список ошибок и агрегированную статистику.
  */
-function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeContractRegistry = true }, previousSnapshot) {
-    const sourceKeys = bizlida === undefined ? SRC_ORDER.slice(0, 3) : SRC_ORDER;
+function runComparison({ site, ilvo, kufar, bizlida, realt, contracts = [], includeContractRegistry = true }, previousSnapshot) {
+    const sourceKeys = ['site', 'ilvo', 'kufar'];
+    if (bizlida !== undefined) sourceKeys.push('bizlida');
+    if (realt !== undefined) sourceKeys.push('realt');
     const sources = {
         site: collapseSourceDuplicates(site),
         ilvo: collapseSourceDuplicates(ilvo),
         kufar: collapseSourceDuplicates((kufar || []).map(refreshKufarRecord)),
-        bizlida: collapseSourceDuplicates((bizlida || []).map(refreshBizlidaRecord))
+        bizlida: collapseSourceDuplicates((bizlida || []).map(refreshBizlidaRecord)),
+        realt: collapseSourceDuplicates(realt || [])
     };
     const groups = buildMatchGroups(sources);
 
@@ -644,7 +651,8 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         const i = group.records.ilvo || null;
         const k = group.records.kufar || null;
         const b = group.records.bizlida || null;
-        const records = [s, i, k, b];
+        const r = group.records.realt || null;
+        const records = [s, i, k, b, r];
         const presence = Object.fromEntries(sourceKeys.map((key) => [key, !!group.records[key]]));
         // Статус sold на сайте определяет снятие объекта с продажи. Неактивную
         // запись ILVO также не следует считать активным пропуском на площадке.
@@ -653,12 +661,14 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         const lifecycleRecords = [soldRecord, inactiveRecord].filter(Boolean);
         const listingStatus = soldRecord ? 'sold' : inactiveRecord ? 'inactive' : 'active';
         const listingStatusDate = lifecycleRecords.map((record) => record.statusDate).find(hasRecordValue) || null;
-        const primary = s || i || k || b;
+        const primary = s || i || k || b || r;
         const objectNumber = objSeq;
         const id = `MATCH-${String(objSeq++).padStart(4, '0')}`;
         const target = objectNumber;
         for (const record of records) {
-            if (!record) continue;
+            // Realt's unique ID identifies its own ad, not the shared object
+            // key used by the imported contract registry.
+            if (!record || record.source === 'realt') continue;
             for (const sourceId of [record.id, ...(record._sourceIds || [])]) {
                 if (sourceId) objectIdAliases.set(sourceId, id);
             }
@@ -701,17 +711,19 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         }
 
         // Договор объекта отсутствует.
-        const contractNumber = [s, i, k]
+        const contractRecords = [s, i, k, r].filter(Boolean);
+        const contractNumber = contractRecords
             .map(recordContractKey)
             .find(Boolean) || null;
         const presentSourcesCount = Object.values(presence).filter(Boolean).length;
-        const contractSourcesCount = [s, i, k].filter(Boolean).length;
+        const contractSourcesCount = contractRecords.length;
         if (listingStatus !== 'sold' && !contractNumber && contractSourcesCount > 0) {
-            pushError(ERROR_TYPES.NO_CONTRACT, 'У объекта не указан номер договора', target, presence.site ? 'Сайт' : (presence.ilvo ? 'ILVO' : 'Kufar'));
+            pushError(ERROR_TYPES.NO_CONTRACT, 'У объекта не указан номер договора', target,
+                contractRecords.map((record) => SOURCE_LABELS[record.source]).join(' / '));
         }
         // Расхождение номера договора между источниками: номера не совпадают
         // либо номер указан только в части источников.
-        const contractValues = [s, i, k].filter(Boolean).map(recordContractKey).filter(Boolean);
+        const contractValues = contractRecords.map(recordContractKey).filter(Boolean);
         const uniqueContracts = new Set(contractValues);
         const hasMissingContractInGroup = contractSourcesCount > 1
             && contractValues.length > 0
@@ -724,10 +736,16 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
                 ERROR_TYPES.CONTRACT_MISMATCH,
                 description,
                 target,
-                contractSourceLabel({ site: recordContractNumber(s), ilvo: recordContractNumber(i), kufar: recordContractNumber(k) })
+                contractSourceLabel({
+                    site: recordContractNumber(s), ilvo: recordContractNumber(i),
+                    kufar: recordContractNumber(k), realt: recordContractNumber(r)
+                })
             );
         } else if (listingStatus !== 'sold' && uniqueContracts.size === 1) {
-            const contractForms = { site: recordContractNumber(s), ilvo: recordContractNumber(i), kufar: recordContractNumber(k) };
+            const contractForms = {
+                site: recordContractNumber(s), ilvo: recordContractNumber(i),
+                kufar: recordContractNumber(k), realt: recordContractNumber(r)
+            };
             const uniqueSeparators = new Set(Object.values(contractForms)
                 .filter(hasRecordValue)
                 .map(contractSeparator)
@@ -739,7 +757,8 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
                     values: {
                         site: contractForms.site ?? undefined,
                         ilvo: contractForms.ilvo ?? undefined,
-                        kufar: contractForms.kufar ?? undefined
+                        kufar: contractForms.kufar ?? undefined,
+                        realt: contractForms.realt ?? undefined
                     },
                     unit: null
                 });
@@ -753,10 +772,13 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         }
 
         const unconfirmedBizlida = !!b && !s && !i && !k;
-        if (listingStatus === 'active' && unconfirmedBizlida) {
+        const unconfirmedRealt = !!r && !s && !i && !k && !b;
+        const unconfirmedListing = unconfirmedBizlida || unconfirmedRealt;
+        if (listingStatus === 'active' && unconfirmedListing) {
+            const sourceLabel = unconfirmedBizlida ? SOURCE_LABELS.bizlida : SOURCE_LABELS.realt;
             pushError(ERROR_TYPES.MATCH_UNCONFIRMED,
-                'Объявление Bizlida загружено, но не удалось уверенно сопоставить его с объектом в других источниках. Это не подтверждает отсутствие объекта.',
-                target, SOURCE_LABELS.bizlida);
+                `Объявление ${sourceLabel} загружено, но не удалось уверенно сопоставить его с объектом в других источниках. Это не подтверждает отсутствие объекта.`,
+                target, sourceLabel);
         } else if (listingStatus === 'active') {
             for (const key of sourceKeys) {
                 if (!presence[key]) pushError(ERROR_TYPES[`MISSING_${key.toUpperCase()}`],
@@ -767,7 +789,7 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
 
         const hasMissingSource = listingStatus === 'active' && presentSourcesCount < sourceKeys.length;
         let status = listingStatus === 'sold' ? 'ok' : (hasMissingSource ? 'missing' : 'ok');
-        if (unconfirmedBizlida && listingStatus === 'active') status = 'unconfirmed';
+        if (unconfirmedListing && listingStatus === 'active') status = 'unconfirmed';
         // Любая ошибка, относящаяся к этой карточке, должна отражаться
         // в её статусе, а не только расхождения полей из COMPARABLE_FIELDS.
         const hasObjectErrors = errors.some((error) => (
@@ -792,14 +814,15 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         merged.contractForms = {
             site: recordContractNumber(s),
             ilvo: recordContractNumber(i),
-            kufar: recordContractNumber(k)
+            kufar: recordContractNumber(k),
+            realt: recordContractNumber(r)
         };
 
         objects.push({
             ...merged,
             id,
             objectNumber,
-            title: b && !s && !i && !k ? b.title : formatObjectTitle(merged),
+            title: (b || r) && !s && !i && !k && !(b && r) ? (b || r).title : formatObjectTitle(merged),
             presence,
             matchedBy: group.matchedBy,
             matchConfidence: group.matchedBy === 'contract' || group.matchedBy === 'address_price' ? 'strong' : (group.matchedBy === 'none' ? 'none' : 'review'),
@@ -927,6 +950,7 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         ilvoCount: sources.ilvo.length,
         kufarCount: sources.kufar.length,
         bizlidaCount: sources.bizlida.length,
+        realtCount: sources.realt.length,
         totalUnique: total,
         matchPercent: activeObjects.length ? Math.round((everywhere / activeObjects.length) * 1000) / 10 : 0,
         problemsCount: objects.filter((o) => o.status !== 'ok').length,
@@ -938,16 +962,18 @@ function runComparison({ site, ilvo, kufar, bizlida, contracts = [], includeCont
         soldCount: soldObjects.length,
         inactiveCount: inactiveObjects.length,
         withContract: objects.filter((o) => !!o.contractNumber).length,
-        withoutContract: objects.filter((o) => !o.contractNumber && (o.presence.site || o.presence.ilvo || o.presence.kufar)).length
+        withoutContract: objects.filter((o) => !o.contractNumber
+            && (o.presence.site || o.presence.ilvo || o.presence.kufar || o.presence.realt)).length
     };
 
-    let deltas = { site: 0, ilvo: 0, kufar: 0, bizlida: 0, problems: 0 };
+    let deltas = { site: 0, ilvo: 0, kufar: 0, bizlida: 0, realt: 0, problems: 0 };
     if (previousSnapshot && previousSnapshot.stats) {
         deltas = {
             site: stats.siteCount - previousSnapshot.stats.siteCount,
             ilvo: stats.ilvoCount - previousSnapshot.stats.ilvoCount,
             kufar: stats.kufarCount - previousSnapshot.stats.kufarCount,
             bizlida: stats.bizlidaCount - (previousSnapshot.stats.bizlidaCount || 0),
+            realt: stats.realtCount - (previousSnapshot.stats.realtCount || 0),
             problems: stats.problemsCount - previousSnapshot.stats.problemsCount
         };
     }

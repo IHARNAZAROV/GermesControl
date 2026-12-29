@@ -7,7 +7,8 @@ const SOURCE_META = {
     site: { label: 'Сайт ГермесГарант', format: 'JSON', hint: 'Автоматическая выгрузка с сайта' },
     ilvo: { label: 'ILVO CRM', format: 'XLSX', hint: 'Ручная выгрузка объектов из ILVO' },
     kufar: { label: 'Kufar', format: 'XML', hint: 'Автоматическая выгрузка объявлений из ILVO' },
-    bizlida: { label: 'Bizlida', format: 'Сайт / XLSX', hint: 'Прямое обновление объявлений агентства' }
+    bizlida: { label: 'Bizlida', format: 'Сайт / XLSX', hint: 'Прямое обновление объявлений агентства' },
+    realt: { label: 'Realt', format: 'CSV', hint: 'Ручная выгрузка объявлений Realt' }
 };
 
 async function afterImport(onChanged) {
@@ -160,7 +161,7 @@ export function openImportModal() {
         // An update may continue after closing/reopening the modal.
         const target = document.getElementById('import-source-grid') || grid;
         target.innerHTML = '';
-        ['site', 'ilvo', 'kufar', 'bizlida'].forEach((key) => target.appendChild(sourceCard(key, draw)));
+        ['site', 'ilvo', 'kufar', 'bizlida', 'realt'].forEach((key) => target.appendChild(sourceCard(key, draw)));
     }
     draw();
 
@@ -169,7 +170,7 @@ export function openImportModal() {
         kicker: 'Источники данных',
         width: '720px',
         body: [
-            el('p', { class: 'card-subtitle', style: 'margin-bottom:16px;' }, 'Bizlida: кнопка «Обновить Bizlida» обходит все страницы раздела и загружает полные карточки ГермесГаранта. После успешной загрузки сверка запускается автоматически. Это может занять несколько минут. XLSX остаётся запасным способом. ILVO — из XLSX, Kufar — из XML.'),
+            el('p', { class: 'card-subtitle', style: 'margin-bottom:16px;' }, 'Bizlida обновляется с сайта или из XLSX. ILVO загружается из XLSX, Kufar — из XML, Realt — вручную из CSV.'),
             grid
         ],
         footer: [el('button', { class: 'btn btn-secondary', onclick: closeModal }, 'Закрыть')]

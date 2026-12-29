@@ -28,7 +28,8 @@ const SOURCES = {
     site: { key: 'site', label: 'Сайт ГермесГарант', short: 'Сайт', format: 'JSON' },
     ilvo: { key: 'ilvo', label: 'ILVO CRM', short: 'ILVO', format: 'XLSX' },
     kufar: { key: 'kufar', label: 'Kufar', short: 'Kufar', format: 'XML' },
-    bizlida: { key: 'bizlida', label: 'Bizlida', short: 'Bizlida', format: 'XLSX' }
+    bizlida: { key: 'bizlida', label: 'Bizlida', short: 'Bizlida', format: 'XLSX' },
+    realt: { key: 'realt', label: 'Realt', short: 'Realt', format: 'CSV' }
 };
 
 const ERROR_TYPES = {
@@ -39,6 +40,7 @@ const ERROR_TYPES = {
     MISSING_ILVO: 'Объект отсутствует в ILVO',
     MISSING_KUFAR: 'Объект отсутствует в Kufar',
     MISSING_BIZLIDA: 'Объект отсутствует в Bizlida',
+    MISSING_REALT: 'Объект отсутствует на Realt',
     MATCH_UNCONFIRMED: 'Не удалось уверенно сопоставить',
     PRICE_MISMATCH: 'Разная цена',
     AREA_MISMATCH: 'Разная площадь',
@@ -67,6 +69,7 @@ const ERROR_SEVERITY = {
     [ERROR_TYPES.MISSING_ILVO]: SEVERITY.CRITICAL,
     [ERROR_TYPES.MISSING_KUFAR]: SEVERITY.WARNING,
     [ERROR_TYPES.MISSING_BIZLIDA]: SEVERITY.WARNING,
+    [ERROR_TYPES.MISSING_REALT]: SEVERITY.WARNING,
     [ERROR_TYPES.MATCH_UNCONFIRMED]: SEVERITY.WARNING,
     [ERROR_TYPES.PRICE_MISMATCH]: SEVERITY.WARNING,
     [ERROR_TYPES.AREA_MISMATCH]: SEVERITY.WARNING,

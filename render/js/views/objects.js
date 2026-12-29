@@ -4,13 +4,13 @@ import { renderDataTable } from '../components/table.js';
 import { openModal, closeModal } from '../components/modal.js';
 import { createObjectDateOrder } from '../objectOrder.js';
 
-function presenceChip(present, label, variant = '', unconfirmed = false) {
+function presenceChip(present, label, variant = '', unconfirmed = false, unknownText = null) {
     const sold = variant === 'sold';
-    const unknown = !present && unconfirmed;
+    const unknown = !present && (unconfirmed || unknownText);
     return el('span', {
         class: `presence-chip ${sold || unknown ? 'warn' : (present ? 'ok' : 'no')}`,
-        title: unknown ? 'Сопоставление не подтверждено' : sold ? 'Есть в JSON сайта, но снят с продажи' : label,
-        'aria-label': unknown ? 'Сопоставление не подтверждено' : sold ? 'Есть в JSON сайта, но снят с продажи' : (present ? 'Объект найден' : 'Объект отсутствует')
+        title: unknown ? (unknownText || 'Сопоставление не подтверждено') : sold ? 'Есть в JSON сайта, но снят с продажи' : label,
+        'aria-label': unknown ? (unknownText || 'Сопоставление не подтверждено') : sold ? 'Есть в JSON сайта, но снят с продажи' : (present ? 'Объект найден' : 'Объект отсутствует')
     }, unknown ? '?' : sold ? '\u2212' : (present ? '\u2713' : '\u00D7'));
 }
 
@@ -203,23 +203,26 @@ function diffValueState(values, source) {
         : 'is-different';
 }
 
-function sourceStatusRow(source, label, present) {
-    return el('div', { class: `object-source-row ${present ? 'is-present' : 'is-missing'}` }, [
+function sourceStatusRow(source, label, present, available = true, unconfirmed = false) {
+    return el('div', { class: `object-source-row ${available ? (present ? 'is-present' : 'is-missing') : 'is-unavailable'}` }, [
         el('span', { class: 'object-source-logo' }, [sourceLogo(source)]),
         el('span', { class: 'object-source-name' }, label),
         el('span', { class: 'object-source-state' }, [
             el('span', { class: 'object-source-dot' }),
-            present ? 'Найдено' : 'Нет записи'
+            !available ? 'Не загружено' : present ? 'Найдено'
+                : unconfirmed ? 'Сопоставление не подтверждено' : 'Нет записи'
         ])
     ]);
 }
 
 function renderObjectSources(obj) {
+    const sourceKeys = store.report?.sourceKeys || [];
     return el('div', { class: 'object-source-list' }, [
-        sourceStatusRow('site', 'Сайт ГермесГарант', obj.presence.site),
-        sourceStatusRow('ilvo', 'ILVO CRM', obj.presence.ilvo),
-        sourceStatusRow('kufar', 'Kufar', obj.presence.kufar),
-        sourceStatusRow('bizlida', 'Bizlida', obj.presence.bizlida)
+        sourceStatusRow('site', 'Сайт ГермесГарант', obj.presence.site, true, obj.status === 'unconfirmed'),
+        sourceStatusRow('ilvo', 'ILVO CRM', obj.presence.ilvo, true, obj.status === 'unconfirmed'),
+        sourceStatusRow('kufar', 'Kufar', obj.presence.kufar, true, obj.status === 'unconfirmed'),
+        sourceStatusRow('bizlida', 'Bizlida', obj.presence.bizlida, true, obj.status === 'unconfirmed'),
+        sourceStatusRow('realt', 'Realt', obj.presence.realt, sourceKeys.includes('realt'), obj.status === 'unconfirmed')
     ]);
 }
 
@@ -240,14 +243,14 @@ function renderObjectDiffs(obj) {
                 el('span', { class: 'object-diff-marker' }),
                 d.label
             ]),
-            el('div', { class: 'field-diff-values' }, ['site', 'ilvo', 'kufar', 'bizlida'].map((src) =>
+            el('div', { class: 'field-diff-values' }, ['site', 'ilvo', 'kufar', 'bizlida', 'realt'].map((src) =>
                 d.values[src] !== undefined ? el('div', {
                     class: `fv ${diffValueState(d.values, src)}`,
                     title: diffValueState(d.values, src) === 'is-different'
                         ? 'Значение отличается от большинства источников'
                         : 'Значение совпадает с большинством источников'
                 }, [
-                    el('span', { class: 'src' }, ({ site: 'Сайт', ilvo: 'ILVO', kufar: 'Kufar', bizlida: 'Bizlida' })[src]),
+                    el('span', { class: 'src' }, ({ site: 'Сайт', ilvo: 'ILVO', kufar: 'Kufar', bizlida: 'Bizlida', realt: 'Realt' })[src]),
                     el('strong', {}, [
                         diffValueState(d.values, src) === 'is-different'
                             ? el('span', { class: 'fv-alert-mark', 'aria-hidden': 'true' }, '!')
@@ -263,6 +266,7 @@ function renderObjectDiffs(obj) {
 
 function showObjectDetail(obj) {
     const sourceCount = Object.values(obj.presence || {}).filter(Boolean).length;
+    const sourceTotal = store.report?.sourceKeys?.length || 4;
     const price = formatObjectPrice(obj);
     const status = statusBadge(obj.status, obj.listingStatus, obj.listingStatusDate);
     const listingNote = obj.listingStatus === 'sold'
@@ -339,7 +343,7 @@ function showObjectDetail(obj) {
                         el('span', { class: 'object-aside-icon' }, [icon('database', 17)]),
                         el('div', {}, [
                             el('h3', {}, 'Синхронизация'),
-                            el('span', {}, `${sourceCount} из 4 источников`)
+                            el('span', {}, `${sourceCount} из ${sourceTotal} источников`)
                         ])
                     ]),
                     renderObjectSources(obj)
@@ -388,6 +392,7 @@ export function renderObjects(container) {
     container.appendChild(el('div', { class: 'page-subtitle' }, 'Единый реестр объектов недвижимости по всем источникам'));
 
     const report = store.report;
+    const sourceKeys = report?.sourceKeys || [];
     if (!report) {
         container.appendChild(el('div', { class: 'card card-pad table-empty' }, 'Запустите проверку на главной странице, чтобы увидеть объекты'));
         return;
@@ -444,6 +449,10 @@ export function renderObjects(container) {
                 { key: 'ilvo', label: 'ILVO', sortValue: (o) => o.presence.ilvo, render: (o) => presenceChip(o.presence.ilvo, undefined, '', o.status === 'unconfirmed') },
                 { key: 'kufar', label: 'Kufar', sortValue: (o) => o.presence.kufar, render: (o) => presenceChip(o.presence.kufar, undefined, '', o.status === 'unconfirmed') },
                 { key: 'bizlida', label: 'Bizlida', sortValue: (o) => o.presence.bizlida, render: (o) => presenceChip(o.presence.bizlida) },
+                { key: 'realt', label: 'Realt', sortValue: (o) => o.presence.realt, render: (o) => presenceChip(
+                    o.presence.realt, undefined, '', o.status === 'unconfirmed',
+                    sourceKeys.includes('realt') ? null : 'CSV Realt ещё не загружен'
+                ) },
                 { key: 'status', label: 'Статус', render: (o) => statusBadge(o.status, o.listingStatus, o.listingStatusDate) }
             ],
             rows,

@@ -2,13 +2,13 @@ import { el, formatShortDate, sourceLogo, icon } from '../format.js';
 import { store } from '../state.js';
 import { renderDataTable } from '../components/table.js';
 
-function chip(present, sold = false, unconfirmed = false) {
+function chip(present, sold = false, unconfirmed = false, unknownText = null) {
     const soldLabel = 'Есть в JSON сайта, но снят с продажи';
-    const unknown = !present && unconfirmed;
+    const unknown = !present && (unconfirmed || unknownText);
     return el('span', {
         class: `presence-chip ${sold || unknown ? 'warn' : (present ? 'ok' : 'no')}`,
-        title: unknown ? 'Сопоставление не подтверждено' : sold ? soldLabel : undefined,
-        'aria-label': unknown ? 'Сопоставление не подтверждено' : sold ? soldLabel : (present ? 'Объект найден' : 'Объект отсутствует')
+        title: unknown ? (unknownText || 'Сопоставление не подтверждено') : sold ? soldLabel : undefined,
+        'aria-label': unknown ? (unknownText || 'Сопоставление не подтверждено') : sold ? soldLabel : (present ? 'Объект найден' : 'Объект отсутствует')
     }, unknown ? '?' : sold ? '\u2212' : (present ? '\u2713' : '\u00D7'));
 }
 
@@ -44,8 +44,9 @@ export function renderComparison(container) {
     }
 
     const cat = report.categories;
+    const sourceKeys = report.sourceKeys || ['site', 'ilvo', 'kufar', 'bizlida'];
     const cards = [
-        { label: 'Есть везде', value: cat.everywhere, sources: ['site', 'ilvo', 'kufar', 'bizlida'] },
+        { label: 'Есть везде', value: cat.everywhere, sources: sourceKeys },
         { label: 'Только на сайте', value: cat.onlySite, sources: ['site'] },
         { label: 'Только в ILVO', value: cat.onlyIlvo, sources: ['ilvo'] },
         { label: 'Только в Kufar', value: cat.onlyKufar, sources: ['kufar'] },
@@ -57,6 +58,10 @@ export function renderComparison(container) {
         { label: 'Сняты с продажи', value: report.stats.soldCount || 0, sources: [] },
         { label: 'Неактивны в ILVO', value: report.stats.inactiveCount || 0, sources: ['ilvo'] }
     ];
+    if (sourceKeys.includes('realt')) {
+        cards.splice(5, 0, { label: 'Только на Realt', value: cat.onlyRealt || 0, sources: ['realt'] });
+        cards.splice(10, 0, { label: 'Нет на Realt', value: cat.missingRealt || 0, sources: ['realt'] });
+    }
     container.appendChild(el('div', { class: 'cat-grid' }, cards.map(({ label, value, sources }) =>
         el('div', { class: 'card cat-card' }, [
             categoryIcon(sources),
@@ -94,6 +99,10 @@ export function renderComparison(container) {
                 { key: 'ilvo', label: 'ILVO', sortValue: (o) => o.presence.ilvo, render: (o) => chip(o.presence.ilvo, false, o.status === 'unconfirmed') },
                 { key: 'kufar', label: 'Kufar', sortValue: (o) => o.presence.kufar, render: (o) => chip(o.presence.kufar, false, o.status === 'unconfirmed') },
                 { key: 'bizlida', label: 'Bizlida', sortValue: (o) => o.presence.bizlida, render: (o) => chip(o.presence.bizlida) },
+                { key: 'realt', label: 'Realt', sortValue: (o) => o.presence.realt, render: (o) => chip(
+                    o.presence.realt, false, o.status === 'unconfirmed',
+                    sourceKeys.includes('realt') ? null : 'CSV Realt ещё не загружен'
+                ) },
                 { key: 'listingStatus', label: 'Статус размещения', render: listingBadge }
             ],
             rows,
