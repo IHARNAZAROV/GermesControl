@@ -15,7 +15,7 @@ const {
 } = require('./schema');
 
 const COMPARABLE_FIELDS = OBJECT_FIELDS.filter((f) => f.compare && f.key !== 'contractNumber');
-const REPORT_MATCHING_VERSION = 17;
+const REPORT_MATCHING_VERSION = 18;
 
 function tokenSet(s) {
     return new Set(String(s || '').split(/\s+/).filter(Boolean));
@@ -236,7 +236,11 @@ function collapseSourceDuplicates(records) {
         // с улицей без номера не объединяем: на одной улице могут быть
         // разные объекты.
         const addressHasNumber = addressKey && /\d/.test(addressKey);
-        const identity = ['bizlida', 'realt'].includes(record.source) ? `listing:${record.id}` : contractKey
+        // Объявления Bizlida/Realt различаются только по своему ID; без него
+        // записи не сворачиваем.
+        const identity = ['bizlida', 'realt'].includes(record.source)
+            ? (record.id ? `listing:${record.id}` : null)
+            : contractKey
             ? `contract:${contractKey}`
             : (addressHasNumber ? `address:${addressKey}` : null);
         const existingIndex = identity ? byIdentity.get(identity) : undefined;
@@ -421,6 +425,23 @@ function conflictingBizlidaCharacteristics(a, b) {
     return additionalEvidence(a, b).conflicts.some((key) => key !== 'snb');
 }
 
+// Улица без номера дома сама объект не определяет: нужна совпадающая
+// площадь и ещё комнаты или цена, без противоречий в типе и комнатах.
+function partialAddressEvidence(a, b) {
+    if (!compatiblePropertyType(a, b)) return false;
+    if (hasRecordValue(a.rooms) && hasRecordValue(b.rooms) && !numericValuesMatch(a.rooms, b.rooms, 0)) return false;
+    return numericValuesMatch(a.totalArea, b.totalArea)
+        && (numericValuesMatch(a.rooms, b.rooms, 0) || pricesMatch(a, b));
+}
+
+// Два точных, но разных адреса запрещают связь по одним характеристикам.
+// Окончания улиц («Аэродромной»/«Аэродромная») расхождением не считаются.
+function hasAddressConflict(group, rec) {
+    if (!hasSpecificHouseAddress(rec)) return false;
+    return Object.values(group.records).some((existing) => hasSpecificHouseAddress(existing)
+        && !addressMatches(bizlidaAddressRecord(rec), bizlidaAddressRecord(existing)));
+}
+
 function bizlidaDescriptorEvidence(a, b, locationMatch, streetMatch) {
     if (!compatiblePropertyType(a, b)) return false;
     const evidence = additionalEvidence(a, b);
@@ -516,9 +537,13 @@ function buildMatchGroups(bySource) {
                 // Требуем также комнаты/общую площадь без противоречий.
                 addressMatch = descriptorEvidence;
             }
+            if (!isBizlida && addressMatch && !specificAddress) {
+                addressMatch = partialAddressEvidence(rec, existing);
+            }
             // Явно разные улицы/номера нельзя склеивать только по цене.
             if (isBizlida && rec.address && existing.address && !addressMatches(rec, existing)) continue;
-            const descriptorMatch = !contractMatch && !addressMatch && descriptorEvidence;
+            const descriptorMatch = !contractMatch && !addressMatch && descriptorEvidence
+                && !hasAddressConflict(group, rec);
 
             // Одинаковый договор объединяет записи даже при расхождении
             // адреса/цены: эти расхождения должны попасть внутрь одной
@@ -560,33 +585,81 @@ function buildMatchGroups(bySource) {
         return 'none';
     }
 
-    for (const src of SRC_ORDER) {
-        for (const rec of bySource[src] || []) {
-            const candidates = groups
-                .filter((group) => !group.records[src])
-                .map((group) => ({ group, match: findMatch(group, rec) }))
-                .filter((candidate) => candidate.match)
-                .sort((a, b) => b.match.score - a.match.score);
+    function createGroup(src, rec) {
+        const group = {
+            key: `group-${groupSeq++}`,
+            // У одиночной записи ещё нет основания объединения. Оно
+            // появится только после присоединения записи другого источника.
+            matchedBy: 'none',
+            evidence: new Set(),
+            uncertain: new Set(),
+            records: { [src]: rec }
+        };
+        groups.push(group);
+        return group;
+    }
 
-            const ambiguous = src === 'bizlida' && candidates[1]
-                && candidates[0].match.score === candidates[1].match.score;
-            if (candidates[0] && !ambiguous) {
-                const { group, match } = candidates[0];
+    // Записи одного источника распределяются одновременно, от сильных
+    // оснований к слабым, чтобы результат не зависел от порядка строк.
+    for (const src of SRC_ORDER) {
+        let pending = [...(bySource[src] || [])];
+        const contested = new Set();
+        // Группы этого источника не участвуют, поэтому оценки кандидатов
+        // не меняются между проходами и считаются один раз.
+        const matches = new Map(pending.map((rec) => [rec, groups
+            .filter((group) => !group.records[src])
+            .map((group) => ({ group, match: findMatch(group, rec) }))
+            .filter((candidate) => candidate.match)]));
+        while (pending.length) {
+            const options = pending.map((rec) => {
+                const candidates = matches.get(rec).filter(({ group }) => !group.records[src]);
+                const score = Math.max(0, ...candidates.map((candidate) => candidate.match.score));
+                return { rec, score, top: candidates.filter((candidate) => candidate.match.score === score) };
+            });
+            const tier = Math.max(...options.map((option) => option.score));
+            const done = new Set();
+            const assignments = [];
+            const ambiguous = [];
+
+            for (const option of options) {
+                if (!option.top.length) {
+                    createGroup(src, option.rec);
+                    done.add(option.rec);
+                    continue;
+                }
+                if (option.score !== tier) continue;
+                const [best] = option.top;
+                const rivals = options.filter((other) => other.score === tier
+                    && other.top.some((candidate) => candidate.group === best.group));
+                // Повторные объявления с тем же договором не ставят под
+                // сомнение сам объект: присоединяем одно, выбранное по ID.
+                const sameContract = rivals.every((rival) => rival.top.length === 1
+                    && rival.top[0].match.contractMatch);
+                if (option.top.length > 1 || contested.has(best.group) || (rivals.length > 1 && !sameContract)) {
+                    ambiguous.push(option);
+                } else if (rivals.every((rival) => String(option.rec.id) <= String(rival.rec.id))) {
+                    assignments.push({ rec: option.rec, ...best });
+                }
+            }
+
+            for (const { rec, group, match } of assignments) {
+                if (group.records[src]) continue;
                 group.records[src] = rec;
                 addMatchEvidence(group, match);
                 group.matchedBy = groupBasis(group);
-                continue;
+                done.add(rec);
             }
-
-            const group = {
-                key: `group-${groupSeq++}`,
-                // У одиночной записи ещё нет основания объединения. Оно
-                // появится только после присоединения записи другого источника.
-                matchedBy: 'none',
-                evidence: new Set(),
-                records: { [src]: rec }
-            };
-            groups.push(group);
+            for (const { rec, top } of ambiguous) {
+                const own = createGroup(src, rec);
+                for (const { group } of top) {
+                    contested.add(group);
+                    Object.keys(group.records).filter((key) => key !== src)
+                        .forEach((key) => own.uncertain.add(key));
+                    group.uncertain.add(src);
+                }
+                done.add(rec);
+            }
+            pending = pending.filter((rec) => !done.has(rec));
         }
     }
 
@@ -774,14 +847,24 @@ function runComparison({ site, ilvo, kufar, bizlida, realt, contracts = [], incl
         const unconfirmedBizlida = !!b && !s && !i && !k;
         const unconfirmedRealt = !!r && !s && !i && !k && !b;
         const unconfirmedListing = unconfirmedBizlida || unconfirmedRealt;
+        // Источники, про отсутствие в которых нельзя утверждать уверенно.
+        const unconfirmedSources = listingStatus === 'active'
+            ? sourceKeys.filter((key) => !presence[key] && (unconfirmedListing || group.uncertain.has(key)))
+            : [];
         if (listingStatus === 'active' && unconfirmedListing) {
             const sourceLabel = unconfirmedBizlida ? SOURCE_LABELS.bizlida : SOURCE_LABELS.realt;
             pushError(ERROR_TYPES.MATCH_UNCONFIRMED,
                 `Объявление ${sourceLabel} загружено, но не удалось уверенно сопоставить его с объектом в других источниках. Это не подтверждает отсутствие объекта.`,
                 target, sourceLabel);
         } else if (listingStatus === 'active') {
+            if (unconfirmedSources.length) {
+                const names = unconfirmedSources.map((key) => SOURCE_LABELS[key]).join(', ');
+                pushError(ERROR_TYPES.MATCH_UNCONFIRMED,
+                    `Есть несколько одинаково подходящих записей (${names}). Проверьте вручную: отсутствие объекта не подтверждено.`,
+                    target, names);
+            }
             for (const key of sourceKeys) {
-                if (!presence[key]) pushError(ERROR_TYPES[`MISSING_${key.toUpperCase()}`],
+                if (!presence[key] && !unconfirmedSources.includes(key)) pushError(ERROR_TYPES[`MISSING_${key.toUpperCase()}`],
                     `Объект есть в других источниках, но отсутствует в ${SOURCE_LABELS[key]}`, target,
                     sourceKeys.filter((source) => presence[source]).map((source) => SOURCE_LABELS[source]).join(' / '));
             }
@@ -789,7 +872,7 @@ function runComparison({ site, ilvo, kufar, bizlida, realt, contracts = [], incl
 
         const hasMissingSource = listingStatus === 'active' && presentSourcesCount < sourceKeys.length;
         let status = listingStatus === 'sold' ? 'ok' : (hasMissingSource ? 'missing' : 'ok');
-        if (unconfirmedListing && listingStatus === 'active') status = 'unconfirmed';
+        if (unconfirmedSources.length) status = 'unconfirmed';
         // Любая ошибка, относящаяся к этой карточке, должна отражаться
         // в её статусе, а не только расхождения полей из COMPARABLE_FIELDS.
         const hasObjectErrors = errors.some((error) => (
@@ -824,6 +907,7 @@ function runComparison({ site, ilvo, kufar, bizlida, realt, contracts = [], incl
             objectNumber,
             title: (b || r) && !s && !i && !k && !(b && r) ? (b || r).title : formatObjectTitle(merged),
             presence,
+            unconfirmedSources,
             matchedBy: group.matchedBy,
             matchConfidence: group.matchedBy === 'contract' || group.matchedBy === 'address_price' ? 'strong' : (group.matchedBy === 'none' ? 'none' : 'review'),
             fieldDiffs,
@@ -942,7 +1026,7 @@ function runComparison({ site, ilvo, kufar, bizlida, realt, contracts = [], incl
         categories[`only${suffix}`] = activeObjects.filter((o) => o.presence[key]
             && sourceKeys.every((other) => other === key || !o.presence[other])).length;
         categories[`missing${suffix}`] = sourceKeys.includes(key)
-            ? activeObjects.filter((o) => o.status !== 'unconfirmed' && !o.presence[key]).length : 0;
+            ? activeObjects.filter((o) => !o.unconfirmedSources.includes(key) && !o.presence[key]).length : 0;
     }
 
     const stats = {

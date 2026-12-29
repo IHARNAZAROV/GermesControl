@@ -253,3 +253,17 @@ false missing-listing errors across the agency's inventory.
 on acquisition failures; run a new comparison only after a complete import.
 Keep acquisition failure distinct from a comparison failure after data
 has already been successfully saved.
+
+## Ambiguity and conflicting evidence (all sources)
+Without a contract match: two different house-level addresses never join on
+price/area/rooms alone, a street without a house number needs property
+corroboration, and equally good candidates are never resolved by row order.
+Uncertainty is tracked per source, so absence is only withheld where a
+candidate actually exists.
+
+**Why:** a false merge hides a missing advertisement; the user asked to
+minimize errors. Marking the whole object uncertain would also hide real gaps
+on unrelated platforms.
+
+**How to apply:** keep these guards when tuning coverage; contract stays the
+primary key even when addresses disagree.

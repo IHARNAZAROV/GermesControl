@@ -417,6 +417,50 @@ test('matching contracts still group records with conflicting specific addresses
     assert.equal(report.objects[0].fieldDiffs.some((diff) => diff.field === 'address'), true);
 });
 
+const ADDRESS = 'ул. Октябрьская, 9';
+const run = (site, ilvo) => runComparison({
+    site: site.map((o) => record('site', { source: 'site', ...o })),
+    ilvo: ilvo.map((o) => record('ilvo', { source: 'ilvo', ...o })),
+    kufar: [], contracts: [], includeContractRegistry: false
+});
+
+test('two equal records of one source do not take a group by row order', () => {
+    const ilvo = [
+        { id: 'x', contractNumber: null, address: ADDRESS },
+        { id: 'y', contractNumber: null, address: `${ADDRESS}, пос. Первомайский` }
+    ];
+    for (const rows of [ilvo, [...ilvo].reverse()]) {
+        const report = run([{ id: 'a', address: ADDRESS }], rows);
+        assert.equal(report.objects.length, 3);
+        assert.equal(report.categories.unconfirmed, 3);
+    }
+});
+
+test('a contract match claims its object before an address-only row', () => {
+    const report = run([{ id: 'a', address: ADDRESS }], [
+        { id: 'x', contractNumber: null, address: `${ADDRESS}, пос. Первомайский` },
+        { id: 'y', address: ADDRESS }
+    ]);
+    const matched = report.objects.find((o) => o.presence.site && o.presence.ilvo);
+    assert.equal(matched.contractForms.ilvo, '38/1');
+});
+
+test('a street without house number still matches with equal area and rooms', () => {
+    const street = { contractNumber: null, address: 'ул. Октябрьская' };
+    assert.equal(run([street], [street]).objects.length, 1);
+});
+
+test('repeated Realt ads with one contract keep the object confirmed as present', () => {
+    const ad = (id) => record('realt', { source: 'realt', id, address: ADDRESS });
+    const report = runComparison({
+        site: [record('site', { source: 'site', address: ADDRESS })],
+        ilvo: [], kufar: [], realt: [ad('2'), ad('1')],
+        contracts: [], includeContractRegistry: false
+    });
+    assert.equal(report.objects.find((o) => o.presence.site).presence.realt, true);
+    assert.equal(report.categories.missingRealt, 0);
+});
+
 test('a contract missing from one matched source is reported', () => {
     const report = comparison({ ilvo: { contractNumber: null } });
     assert.equal(report.objects.length, 1);

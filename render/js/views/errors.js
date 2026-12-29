@@ -141,7 +141,6 @@ function comparisonBlock(diff) {
 }
 
 function sourcePresence(object) {
-    const unconfirmed = object.status === 'unconfirmed';
     const sourceKeys = store.report?.sourceKeys || [];
     return el('div', { class: 'error-source-list' }, ['site', 'ilvo', 'kufar', 'bizlida', 'realt'].map((source) => {
         const present = object.presence && object.presence[source];
@@ -150,7 +149,7 @@ function sourcePresence(object) {
             el('span', { class: 'error-source-mark' }, [icon(present ? 'check' : (available ? 'errorCircle' : 'info'), 14)]),
             el('span', {}, SOURCE_LABELS[source]),
             el('span', { class: 'text-secondary' }, !available ? 'Не загружено' : present ? 'Запись найдена'
-                : unconfirmed ? 'Сопоставление не подтверждено' : 'Запись отсутствует')
+                : object.unconfirmedSources?.includes(source) ? 'Сопоставление не подтверждено' : 'Запись отсутствует')
         ]);
     }));
 }

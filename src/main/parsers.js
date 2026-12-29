@@ -761,7 +761,7 @@ function realtDescriptionFields(value) {
 function parseRealtCsvContent(content) {
     const rows = parseCsvRows(content);
     const records = [];
-    const seenIds = new Set();
+    const seenIds = new Map();
 
     rows.forEach((row, rowIndex) => {
         const listingUrl = cleanString(row[0]);
@@ -775,8 +775,16 @@ function parseRealtCsvContent(content) {
         if (!/^\d+$/u.test(id)) {
             throw new Error(`Realt: не удалось определить ID объявления в строке ${rowIndex + 1}.`);
         }
-        if (seenIds.has(id)) return;
-        seenIds.add(id);
+        // Точный повтор строки пропускаем, а противоречивый не угадываем.
+        const signature = [7, 10, 11, 12]
+            .map((column) => String(row[column] ?? '').replace(/\s+/gu, ' ').trim()).join('\u0000');
+        if (seenIds.has(id)) {
+            if (seenIds.get(id) !== signature) {
+                throw new Error(`Realt: объявление с ID ${id} встречается дважды с различающимися данными (строка ${rowIndex + 1}). Проверьте выгрузку.`);
+            }
+            return;
+        }
+        seenIds.set(id, signature);
 
         const address = cleanString(row[10])?.replace(/\u00a0/g, ' ') || null;
         const description = cleanString(row[11])?.replace(/\u00a0/g, ' ') || null;

@@ -1,5 +1,5 @@
 const listeners = new Set();
-const REPORT_MATCHING_VERSION = 17;
+const REPORT_MATCHING_VERSION = 18;
 
 export const store = {
     sources: { site: { data: [], meta: {} }, ilvo: { data: [], meta: {} }, kufar: { data: [], meta: {} }, bizlida: { data: [], meta: {} }, realt: { data: [], meta: {} } },

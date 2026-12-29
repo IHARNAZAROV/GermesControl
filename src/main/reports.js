@@ -236,6 +236,7 @@ function missingSourceSummary(object) {
 
 function sourcePresenceLabel(object, source) {
     if (!Object.prototype.hasOwnProperty.call(object?.presence || {}, source)) return 'Не загружено';
+    if (object.unconfirmedSources?.includes(source)) return 'Не подтверждено';
     return presenceLabel(object.presence[source]);
 }
 

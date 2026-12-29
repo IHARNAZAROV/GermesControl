@@ -95,12 +95,12 @@ export function renderComparison(container) {
             columns: [
                 { key: 'objectNumber', label: '№' },
                 { key: 'title', label: 'Объект', render: (o) => o.title || '—' },
-                { key: 'site', label: 'Сайт', sortValue: (o) => o.presence.site, render: (o) => chip(o.presence.site, o.listingStatus === 'sold', o.status === 'unconfirmed') },
-                { key: 'ilvo', label: 'ILVO', sortValue: (o) => o.presence.ilvo, render: (o) => chip(o.presence.ilvo, false, o.status === 'unconfirmed') },
-                { key: 'kufar', label: 'Kufar', sortValue: (o) => o.presence.kufar, render: (o) => chip(o.presence.kufar, false, o.status === 'unconfirmed') },
-                { key: 'bizlida', label: 'Bizlida', sortValue: (o) => o.presence.bizlida, render: (o) => chip(o.presence.bizlida) },
+                { key: 'site', label: 'Сайт', sortValue: (o) => o.presence.site, render: (o) => chip(o.presence.site, o.listingStatus === 'sold', o.unconfirmedSources?.includes('site')) },
+                { key: 'ilvo', label: 'ILVO', sortValue: (o) => o.presence.ilvo, render: (o) => chip(o.presence.ilvo, false, o.unconfirmedSources?.includes('ilvo')) },
+                { key: 'kufar', label: 'Kufar', sortValue: (o) => o.presence.kufar, render: (o) => chip(o.presence.kufar, false, o.unconfirmedSources?.includes('kufar')) },
+                { key: 'bizlida', label: 'Bizlida', sortValue: (o) => o.presence.bizlida, render: (o) => chip(o.presence.bizlida, false, o.unconfirmedSources?.includes('bizlida')) },
                 { key: 'realt', label: 'Realt', sortValue: (o) => o.presence.realt, render: (o) => chip(
-                    o.presence.realt, false, o.status === 'unconfirmed',
+                    o.presence.realt, false, o.unconfirmedSources?.includes('realt'),
                     sourceKeys.includes('realt') ? null : 'CSV Realt ещё не загружен'
                 ) },
                 { key: 'listingStatus', label: 'Статус размещения', render: listingBadge }

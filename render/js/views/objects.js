@@ -218,11 +218,11 @@ function sourceStatusRow(source, label, present, available = true, unconfirmed =
 function renderObjectSources(obj) {
     const sourceKeys = store.report?.sourceKeys || [];
     return el('div', { class: 'object-source-list' }, [
-        sourceStatusRow('site', 'Сайт ГермесГарант', obj.presence.site, true, obj.status === 'unconfirmed'),
-        sourceStatusRow('ilvo', 'ILVO CRM', obj.presence.ilvo, true, obj.status === 'unconfirmed'),
-        sourceStatusRow('kufar', 'Kufar', obj.presence.kufar, true, obj.status === 'unconfirmed'),
-        sourceStatusRow('bizlida', 'Bizlida', obj.presence.bizlida, true, obj.status === 'unconfirmed'),
-        sourceStatusRow('realt', 'Realt', obj.presence.realt, sourceKeys.includes('realt'), obj.status === 'unconfirmed')
+        sourceStatusRow('site', 'Сайт ГермесГарант', obj.presence.site, true, obj.unconfirmedSources?.includes('site')),
+        sourceStatusRow('ilvo', 'ILVO CRM', obj.presence.ilvo, true, obj.unconfirmedSources?.includes('ilvo')),
+        sourceStatusRow('kufar', 'Kufar', obj.presence.kufar, true, obj.unconfirmedSources?.includes('kufar')),
+        sourceStatusRow('bizlida', 'Bizlida', obj.presence.bizlida, true, obj.unconfirmedSources?.includes('bizlida')),
+        sourceStatusRow('realt', 'Realt', obj.presence.realt, sourceKeys.includes('realt'), obj.unconfirmedSources?.includes('realt'))
     ]);
 }
 
@@ -444,13 +444,13 @@ export function renderObjects(container) {
                     o.presence.site,
                     o.listingStatus === 'sold' ? 'Есть в JSON сайта, но снят с продажи' : undefined,
                     o.listingStatus === 'sold' ? 'sold' : '',
-                    o.status === 'unconfirmed'
+                    o.unconfirmedSources?.includes('site')
                 ) },
-                { key: 'ilvo', label: 'ILVO', sortValue: (o) => o.presence.ilvo, render: (o) => presenceChip(o.presence.ilvo, undefined, '', o.status === 'unconfirmed') },
-                { key: 'kufar', label: 'Kufar', sortValue: (o) => o.presence.kufar, render: (o) => presenceChip(o.presence.kufar, undefined, '', o.status === 'unconfirmed') },
+                { key: 'ilvo', label: 'ILVO', sortValue: (o) => o.presence.ilvo, render: (o) => presenceChip(o.presence.ilvo, undefined, '', o.unconfirmedSources?.includes('ilvo')) },
+                { key: 'kufar', label: 'Kufar', sortValue: (o) => o.presence.kufar, render: (o) => presenceChip(o.presence.kufar, undefined, '', o.unconfirmedSources?.includes('kufar')) },
                 { key: 'bizlida', label: 'Bizlida', sortValue: (o) => o.presence.bizlida, render: (o) => presenceChip(o.presence.bizlida) },
                 { key: 'realt', label: 'Realt', sortValue: (o) => o.presence.realt, render: (o) => presenceChip(
-                    o.presence.realt, undefined, '', o.status === 'unconfirmed',
+                    o.presence.realt, undefined, '', o.unconfirmedSources?.includes('realt'),
                     sourceKeys.includes('realt') ? null : 'CSV Realt ещё не загружен'
                 ) },
                 { key: 'status', label: 'Статус', render: (o) => statusBadge(o.status, o.listingStatus, o.listingStatusDate) }
